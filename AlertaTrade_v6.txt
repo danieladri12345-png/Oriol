@@ -1,0 +1,479 @@
+-- Alerta Trade v6 | LocalScript de Roblox. Para un proyecto con permiso de edición.
+-- En Studio, pega el texto en un LocalScript de StarterPlayer > StarterPlayerScripts.
+-- ON intenta salir incluso si tú pulsas Enviar. OFF deja de observar.
+-- PRUEBA simula un envío oculto y controles negativos en memoria, sin salir ni comerciar.
+-- "Menú y avisos" indica que no hay campos adicionales reconocidos en este momento.
+-- "Datos locales" indica campos compatibles, no garantiza que el juego los actualice.
+-- No intercepta tráfico, no lee archivos, no descarga ni ejecuta código de terceros.
+-- Salir no revierte un envío. Un juego puede no mostrar ningún dato del intento.
+-- No es protección contra robo de cuentas ni garantía para ejecutar código ajeno.
+
+local player = game:GetService("Players").LocalPlayer
+if not player then return end
+local root = player:WaitForChild("PlayerGui")
+local screenName = "AlertaTradeLocal_V3" -- El mismo ID permite sustituir el panel anterior.
+local previous = root:FindFirstChild(screenName)
+if previous and previous:IsA("ScreenGui") and previous:GetAttribute("AlertaTradeLocal") then
+    previous:Destroy()
+end
+
+local enabled, stopped, leaving = true, false, false
+local ui = Instance.new("ScreenGui")
+ui.Name = screenName
+ui:SetAttribute("AlertaTradeLocal", true)
+ui:SetAttribute("VersionInterfaz", 6)
+ui.DisplayOrder = 1500
+ui.ResetOnSpawn = false
+ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local function create(className, parent, props, radius)
+    local obj = Instance.new(className)
+    for name, value in pairs(props) do obj[name] = value end
+    if radius then
+        local c = Instance.new("UICorner")
+        c.CornerRadius = UDim.new(0, radius)
+        c.Parent = obj
+    end
+    obj.Parent = parent
+    return obj
+end
+
+local rgb, offset = Color3.fromRGB, UDim2.fromOffset
+local white, dim = rgb(245,245,255), rgb(195,194,221)
+local panel = create("Frame",ui,{
+    Name="Monitor", Size=offset(220,56), AnchorPoint=Vector2.new(1,0),
+    Position=UDim2.new(1,-10,0,9), BackgroundColor3=rgb(23,21,39),
+    BackgroundTransparency=0.07, BorderSizePixel=0,
+},15)
+local border = create("UIStroke",panel,{Thickness=1,Transparency=0.36})
+local toggle = create("TextButton",panel,{
+    Name="Interruptor", Text="", Size=offset(155,56),
+    BackgroundTransparency=1, AutoButtonColor=false,
+})
+local function tag(name, y, value, size, color)
+    return create("TextLabel",toggle,{
+        Name=name, Position=offset(10,y), Size=offset(98,19), Text=value,
+        TextColor3=color, BackgroundTransparency=1, TextSize=size,
+        TextXAlignment=Enum.TextXAlignment.Left, AutoLocalize=false, Font=Enum.Font.GothamBold,
+    })
+end
+tag("Titulo",9,"Alerta trade",14,white)
+local scope = tag("Alcance",28,"Menú y avisos",11,dim)
+local badge = create("TextLabel",toggle,{
+    Name="Estado", Position=offset(108,14), Size=offset(41,28),
+    Font=Enum.Font.GothamBold, TextSize=12, AutoLocalize=false,
+    TextColor3=rgb(25,21,39), BorderSizePixel=0,
+},10)
+local test = create("TextButton",panel,{
+    Name="Prueba", Position=offset(155,6), Size=offset(59,44), AutoLocalize=false,
+    Text="Prueba", Font=Enum.Font.GothamBold, TextSize=12, TextColor3=white,
+    BackgroundColor3=rgb(77,59,145), BorderSizePixel=0,
+},12)
+local nFields = 0
+local function paint()
+    local tint = enabled and rgb(113,233,193) or rgb(255,154,158)
+    border.Color, badge.BackgroundColor3 = tint, tint
+    badge.Text = enabled and "ON" or "OFF"
+    scope.Text = not enabled and "En pausa" or (nFields > 0 and "Datos locales" or "Menú y avisos")
+end
+ui.Parent = root
+paint()
+
+local function active()
+    return enabled and not stopped and not leaving and ui.Parent == root
+end
+local function leave(reason)
+    if not active() then return end
+    leaving = true
+    badge.Text = "…"
+    scope.Text = "Posible envío"
+    local ok = pcall(function()
+        player:Kick("Posible envío de trade. " .. reason .. ". Revisa tus intercambios.")
+    end)
+    if not ok then
+        leaving = false
+        badge.Text = "!"
+        scope.Text = "Sal del juego"
+    end
+end
+
+local function key(s)
+    if type(s) ~= "string" or #s > 200 then return "" end
+    return (s:lower():gsub("<[^>]+>", ""):gsub("ó","o"):gsub("Ó","o"):gsub("í","i"):gsub("Í","i"):gsub("[^a-z0-9]", ""))
+end
+
+local explicit = {
+    sendtrade = true, sendtraderequest = true, sendtradeinvite = true,
+    sendtradeinvitation = true, requesttrade = true, enviartrade = true,
+    enviarintercambio = true, enviarsolicituddeintercambio = true,
+    enviarsolicituddetrade = true, invitaraintercambiar = true,
+}
+local inList = {
+    send = true, sendbutton = true, buttonsend = true, enviar = true,
+    invite = true, invitar = true, sendrequest = true, enviarsolicitud = true,
+    trade = true, intercambiar = true,
+}
+local sent = {
+    sent = true, invited = true, requestsent = true, invitesent = true,
+    tradesent = true, traderequestsent = true, tradeinvitesent = true,
+    enviado = true, enviada = true, solicitudenviada = true,
+    invitacionenviada = true, tradeenviado = true,
+    solicituddeintercambioenviada = true, solicituddetradeenviada = true,
+}
+local otherAction = {
+    accept=true, aceptar=true, decline=true, rechazar=true, reject=true,
+    cancel=true, cancelar=true, ready=true, listo=true, confirm=true,
+    confirmar=true, offer=true, oferta=true, search=true, buscar=true,
+    cancelrequest=true, cancelarsolicitud=true, canceltrade=true, cancelarintercambio=true,
+    accepttrade=true, declinetrade=true, aceptarintercambio=true, rechazarintercambio=true,
+}
+
+-- La acción no depende del destinatario. Al clasificar los contenedores
+-- se omite el nombre de la fila, que puede coincidir con una palabra del menú.
+local rows = {list = true, players = true, playerlist = true, jugadores = true}
+local function noticeName(name)
+    return name:find("notif", 1, true) or name:find("toast", 1, true)
+        or name:find("notice", 1, true) or name:find("aviso", 1, true)
+        or name:find("alert", 1, true)
+end
+
+-- Clasifica por separado los botones, la lista de jugadores y los avisos.
+-- Ningún botón de una notificación cuenta como una pulsación de envío.
+local function context(obj)
+    local ownName = key(obj.Name)
+    if ownName:find("incoming",1,true) or ownName:find("received",1,true)
+        or ownName:find("recibid",1,true) or ownName:find("entrante",1,true)
+        or ownName:find("template",1,true) or ownName:find("history",1,true)
+        or ownName:find("historial",1,true) or ownName:find("plantilla",1,true) then return false, false, false end
+    local list, trades, players, notice = false, false, false, false
+    local ancestor = obj.Parent
+    while ancestor and ancestor ~= root do
+        if ancestor == ui then return false, false, false end
+        local inRow = ancestor.Parent and rows[key(ancestor.Parent.Name)]
+        local name = inRow and "" or key(ancestor.Name)
+        if name:find("chat", 1, true) or name:find("duel", 1, true)
+            or name:find("history", 1, true) or name:find("historial", 1, true)
+            or name:find("incoming", 1, true) or name:find("received", 1, true)
+            or name:find("recibid", 1, true) or name:find("entrante", 1, true)
+            or name:find("inbox", 1, true) or name:find("template", 1, true)
+            or name:find("plantilla", 1, true) or name:find("example", 1, true)
+            or name:find("tutorial", 1, true) or name:find("settings", 1, true)
+            or name:find("ajustes", 1, true) then return false, false, false end
+        if noticeName(name) then notice = true end
+        if name == "tradeplayerlist" or name == "tradeplayerslist" then list = true end
+        if name:find("trade", 1, true) or name:find("trading", 1, true)
+            or name:find("intercambio", 1, true) then trades = true end
+        if name == "players" or name == "playerlist" or name == "jugadores" then
+            players = true
+        end
+        ancestor = ancestor.Parent
+    end
+    if ancestor ~= root then return false, false, false end
+    if noticeName(ownName) then notice = true end
+    return not notice, not notice and (list or (trades and players)),
+        notice or trades or list, notice
+end
+
+local function isButton(obj)
+    return obj and (obj:IsA("TextButton") or obj:IsA("ImageButton"))
+end
+
+local function looksLikeSend(obj)
+    local allowed, playerList = context(obj)
+    if not allowed then return false end
+    local name = key(obj.Name)
+    local text = obj:IsA("TextButton") and key(obj.Text) or ""
+    if text == "" and playerList then
+        local caption = obj:FindFirstChildWhichIsA("TextLabel")
+        if caption then text = key(caption.Text) end
+    end
+    if otherAction[name] or otherAction[text] or sent[name] or sent[text] then return false end
+    if text:find("cancel",1,true) or text:find("accept",1,true) or text:find("aceptar",1,true)
+        or text:find("decline",1,true) or text:find("rechazar",1,true) then return false end
+    if explicit[name] or explicit[text] then return true end
+    return playerList and (inList[name] or inList[text])
+end
+
+-- Frases de ejemplo en español e inglés. Deben coincidir con el mensaje
+-- completo. No basta con encontrar «enviada» o el nombre de otro jugador.
+local es = {
+    ["solicitud de intercambio enviada"] = true,
+    ["intercambio enviado"] = true,
+    ["has enviado una invitación de intercambio"] = true,
+    ["has enviado un intercambio"] = true,
+    ["solicitud de trade enviada"] = true,
+    ["invitación de intercambio enviada"] = true,
+    ["has enviado una solicitud de intercambio"] = true,
+    ["has enviado una solicitud de trade"] = true,
+    ["enviaste una solicitud de intercambio"] = true,
+    ["enviaste una solicitud de trade"] = true,
+}
+local en = {
+    ["trade request sent"] = true,
+    ["trade invite sent"] = true,
+    ["trade request successfully sent"] = true,
+    ["you sent a trade invite"] = true,
+    ["you have sent a trade invite"] = true,
+    ["trade invitation sent"] = true,
+    ["you sent a trade request"] = true,
+    ["you have sent a trade request"] = true,
+    ["sent a trade request"] = true,
+}
+local function outgoing(text)
+    if type(text) ~= "string" or #text < 16 or #text > 320 then return false end
+    local msg = text:lower():gsub("Ó", "ó"):gsub("<[^>]+>", "")
+    msg = msg:gsub("%s+", " "):gsub("^%s+", ""):gsub("^¡%s*", ""):gsub("[!%.%s]+$", "")
+    if es[msg] or en[msg] then return true, false end
+    local prefix, who = msg:match("^(.+) a (@?[%w_]+)$")
+    if not prefix or not es[prefix] then
+        prefix, who = msg:match("^(.+) to (@?[%w_]+)$")
+        if not prefix or not en[prefix] then return false end
+    end
+    if who == "you" or who == "ti" or who == "me" or who == "mí" then return false end
+    local n = #who - (who:sub(1,1) == "@" and 1 or 0)
+    return n >= 1 and n <= 20, true
+end
+
+local function sendControl(obj)
+    local b = obj
+    while b and b ~= root and not isButton(b) do b = b.Parent end
+    if not b or b == root then return false end
+    local allowed, playerList = context(b)
+    local name = key(b.Name)
+    return allowed and playerList and (inList[name] or explicit[name])
+end
+
+
+-- Señales voluntarias del juego. Estos nombres son convenciones de ejemplo,
+-- no campos confirmados de ningún juego. Se ignoran estados ambiguos como
+-- Trading, TradeOpen, Pending, Ready, Received o un mero cambio de inventario.
+local flags = {
+    traderequestsent=true, tradeinvitesent=true, hasoutgoingtrade=true,
+    hasoutgoingtraderequest=true, sendingtraderequest=true, outgoingtradeactive=true,
+    solicituddeintercambioenviada=true, tradeenviado=true,
+}
+local targets = {
+    outgoingtradetarget=true, outgoingtradetargetid=true, outgoingtraderequest=true,
+    outgoingtradeuserid=true, pendingoutgoingtrade=true, traderequestsentto=true,
+    tradeinvitesentto=true, enviadotradea=true,
+}
+local states = {
+    traderequeststate=true, traderequeststatus=true, tradeinvitestatus=true,
+    tradestatus=true, tradestate=true, estadointercambio=true,
+}
+local groups = {trade=true, trades=true, trading=true, tradestate=true, traderequests=true,
+    tradedata=true, intercambios=true}
+local function kindOf(name, inTrade)
+    local k = key(name)
+    if flags[k] or (inTrade and (k == "requestsent" or k == "invitesent")) then return "flag" end
+    if targets[k] or (inTrade and (k == "outgoingtargetid" or k == "outgoingrequest")) then return "target" end
+    if states[k] or (inTrade and (k == "requeststate" or k == "requeststatus")) then return "state" end
+end
+
+local function isOutgoing(kind, v)
+    if not kind or v == nil then return false end
+    if kind == "state" then
+        local k = key(v)
+        return sent[k] == true or k == "outgoing" or k == "outgoingpending"
+            or k == "requestsending" or k == "solicitudsaliente"
+    end
+    if type(v) == "boolean" then return v end
+    if type(v) == "number" then return v > 0 and (kind == "target" or v == 1) end
+    if kind == "target" and typeof(v) == "Instance" then return v:IsA("Player") and v ~= player end
+    if type(v) ~= "string" then return false end
+    if kind == "target" and v:match("^%d+$") then return tonumber(v) > 0 end
+    if kind == "target" and v:match("^@[%w_]+$") and #v <= 21 then return true end
+    local k = key(v)
+    return k == "true" or k == "1" or k == "outgoing" or sent[k] == true
+end
+
+local function newSignal(kind, old, current)
+    return isOutgoing(kind, current) and (not isOutgoing(kind, old)
+        or (kind == "target" and old ~= current))
+end
+
+
+-- Escucha solo al jugador local, sus campos de trade y las carpetas indicadas.
+-- La misma función se prueba sobre una carpeta aislada que nunca se publica.
+local function watchData(subject, report, count)
+    local function attach(holder, inside, fresh)
+        local dead, values, fields, children = false, {}, 0, {}
+        local function read(name, now, initial)
+            local kind = kindOf(name, inside)
+            if not kind then return end
+            local old = values[name]
+            values[name] = now
+            if (old == nil) ~= (now == nil) then
+                local delta = now == nil and -1 or 1
+                fields = fields + delta
+                count(delta)
+            end
+            if not initial and newSignal(kind, old, now) then report("Cambio de estado local") end
+        end
+        local attr = holder.AttributeChanged:Connect(function(name)
+            if not dead and kindOf(name, inside) then read(name, holder:GetAttribute(name), false) end
+        end)
+        for name, value in pairs(holder:GetAttributes()) do read(name, value, not fresh) end
+        local function add(obj, isNew)
+            if dead or children[obj] or obj.Parent ~= holder then return end
+            if not inside and obj:IsA("Folder") and groups[key(obj.Name)] then
+                children[obj] = attach(obj, true, isNew)
+                return
+            end
+            local kind = kindOf(obj.Name, inside)
+            if not kind or not obj:IsA("ValueBase") then return end
+            local last, alive = obj.Value, true
+            local c = obj.Changed:Connect(function(v)
+                if not alive or dead or obj.Parent ~= holder or kindOf(obj.Name, inside) ~= kind then return end
+                local old = last
+                last = v
+                if newSignal(kind, old, v) then report("Cambio en un dato de intercambio") end
+            end)
+            count(1)
+            children[obj] = function() alive = false c:Disconnect() count(-1) end
+            if isNew and isOutgoing(kind, last) then report("Nuevo dato de envío") end
+        end
+        local added = holder.ChildAdded:Connect(function(obj) add(obj, true) end)
+        local removed = holder.ChildRemoved:Connect(function(obj)
+            if children[obj] then children[obj]() children[obj] = nil end
+        end)
+        for _, obj in ipairs(holder:GetChildren()) do add(obj, fresh) end
+        return function()
+            if dead then return end
+            dead = true
+            attr:Disconnect()
+            added:Disconnect()
+            removed:Disconnect()
+            for _, dispose in pairs(children) do dispose() end
+            count(-fields)
+        end
+    end
+    return attach(subject, false, false)
+end
+
+-- Interfaz. Los controles que ya existían al encender se toman como referencia.
+-- Los cambios de texto también se observan en ventanas ocultas.
+local function watchGui()
+    local watching, dead = {}, false
+    local function forget(obj)
+        local list = watching[obj]
+        if list then
+            watching[obj] = nil
+            for _, c in ipairs(list) do c:Disconnect() end
+        end
+    end
+    local function watch(obj, added)
+        if dead or not active() or watching[obj] or obj:IsDescendantOf(ui) then return end
+        if not isButton(obj) and not obj:IsA("TextLabel") then return end
+        local list = {}
+        local function valid()
+            return not dead and active() and watching[obj] == list and obj:IsDescendantOf(root)
+        end
+        local allowed, playerList, canConfirm, notification = context(obj)
+        if isButton(obj) and allowed then
+            local function clicked()
+                if valid() and looksLikeSend(obj) then leave("Has activado el botón de envío") end
+            end
+            table.insert(list, obj.Activated:Connect(clicked))
+            table.insert(list, obj.MouseButton1Click:Connect(clicked))
+        end
+        if (obj:IsA("TextButton") or obj:IsA("TextLabel")) and (playerList or canConfirm) then
+            local lastSent = sent[key(obj.Text)] == true
+            if added and obj:IsA("TextLabel") and canConfirm then
+                local confirmed, addressed = outgoing(obj.Text)
+                if confirmed and (addressed or notification) then leave("Aviso de solicitud enviada") end
+            end
+            table.insert(list, obj:GetPropertyChangedSignal("Text"):Connect(function()
+                if not valid() then return end
+                local now = sent[key(obj.Text)] == true
+                local changed = now and not lastSent
+                lastSent = now
+                if changed and sendControl(obj) then
+                    leave("El botón ha pasado a enviado")
+                elseif obj:IsA("TextLabel") and outgoing(obj.Text) and select(3, context(obj)) then
+                    leave("El juego muestra un aviso de envío")
+                end
+            end))
+        end
+        if #list > 0 then watching[obj] = list end
+    end
+    local added = root.DescendantAdded:Connect(function(obj) watch(obj, true) end)
+    local removed = root.DescendantRemoving:Connect(forget)
+    for _, obj in ipairs(root:GetDescendants()) do watch(obj, false) end
+    return function()
+        dead = true
+        added:Disconnect()
+        removed:Disconnect()
+        for obj in pairs(watching) do forget(obj) end
+    end
+end
+
+local disposeGui, disposeData, systemListener
+local function pause()
+    if disposeGui then disposeGui() disposeGui = nil end
+    if disposeData then disposeData() disposeData = nil end
+    if systemListener then systemListener:Disconnect() systemListener = nil end
+    nFields = 0
+end
+local function start()
+    disposeData = watchData(player, leave, function(delta)
+        nFields = nFields + delta
+        if active() then paint() end
+    end)
+    disposeGui = watchGui()
+    -- Solo avisos del canal del sistema. Se descartan los mensajes de jugadores.
+    local ok, listener = pcall(function()
+        return game:GetService("TextChatService").MessageReceived:Connect(function(msg)
+            if not active() or msg.TextSource or not msg.TextChannel then return end
+            if msg.TextChannel.Name == "RBXSystem" and outgoing(msg.Text) then
+                leave("Aviso de envío del sistema")
+            end
+        end)
+    end)
+    if ok then systemListener = listener end
+end
+
+-- Una salida, una solicitud recibida, una cancelación y un envío oculto simulado.
+-- No se altera el jugador, su inventario ni el funcionamiento del juego.
+local testing = false
+test.Activated:Connect(function()
+    if stopped or leaving or testing then return end
+    testing = true
+    test.Text = "…"
+    local sample = Instance.new("Folder")
+    local state = create("StringValue", sample, {Name="TradeRequestState", Value="Idle"})
+    local hits = 0
+    local dispose = watchData(sample, function() hits = hits + 1 end, function() end)
+    local cases = {
+        outgoing("Solicitud de intercambio enviada a @Prueba") == true,
+        not outgoing("Prueba te ha enviado una solicitud de intercambio"),
+        not newSignal("state","Sent","Cancelled"),
+    }
+    state.Value = "Outgoing"
+    task.delay(0.4, function()
+        dispose()
+        sample:Destroy()
+        if stopped or ui.Parent ~= root then return end
+        cases[4] = hits == 1
+        local passed = 0
+        for _, ok in ipairs(cases) do if ok then passed = passed + 1 end end
+        test.Text = passed .. "/4"
+        test.BackgroundColor3 = passed == 4 and rgb(34,108,90) or rgb(142,58,65)
+        task.delay(3, function()
+            if stopped or ui.Parent ~= root then return end
+            testing = false
+            test.Text, test.BackgroundColor3 = "Prueba", rgb(77,59,145)
+        end)
+    end)
+end)
+ui.Destroying:Connect(function()
+    stopped = true
+    pause()
+end)
+toggle.Activated:Connect(function()
+    if stopped or leaving or ui.Parent ~= root then return end
+    enabled = not enabled
+    if enabled then start() else pause() end
+    paint()
+end)
+start()
